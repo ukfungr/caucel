@@ -13,7 +13,7 @@ from datetime import datetime
 from math import log2
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import SentenceTransformer  # pyright: ignore[reportMissingImports]
 
 import caucel
 from caucel import Attr, Field, Vector, VectorModel

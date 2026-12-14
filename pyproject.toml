@@ -66,3 +66,9 @@ skip_covered = true
 [tool.mypy]
 strict = true
 python_version = "3.10"
+
+# The benchmark (src/caucel_bench) uses sentence-transformers, which comes with the heavy "embed"
+# extra. CI's type-checking job doesn't install it, so a missing import is fine there.
+[[tool.mypy.overrides]]
+module = ["sentence_transformers"]
+ignore_missing_imports = true

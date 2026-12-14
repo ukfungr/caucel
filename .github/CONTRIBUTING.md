@@ -84,8 +84,8 @@ GitHub Action has a new version, and CI checks it like any other change.
    • CI passed   ✅ or ❌
                          │
                          ▼
-   Merge is blocked until CI passed is ✅
-   (once main is protected, see below)
+   Merge is blocked until CI passed is ✅, the branch is up to
+   date, and CodeQL adds no serious alert (see "Protect main")
                          │
                        Merge
                          │
@@ -137,9 +137,28 @@ pytest --cov --cov-report=html    # then open htmlcov/index.html
 
 These are repository settings, not files, so they're done by hand:
 
-1. **Protect `main`.** Settings → Branches → Add rule for `main`: require a pull request, and
-   require the status check **CI passed**. Nobody (including you) can then push to `main`
-   directly or merge a red pull request.
+1. **Protect `main`** with a ruleset (done for this repository). Settings → Rules → Rulesets →
+   New branch ruleset, named `Protect main`:
+   - Enforcement status **Active**, and an **empty bypass list**, so the rules apply to admins too.
+   - Target branches: **Include default branch**.
+   - **Restrict deletions** and **Block force pushes**.
+   - **Require a pull request before merging**, with **0 required approvals**: GitHub doesn't let
+     you approve your own pull request, so a single maintainer could never merge otherwise.
+   - **Require status checks to pass**: the check **CI passed** (it covers every CI job), and
+     **Require branches to be up to date before merging**.
+   - **Require code scanning results**: CodeQL, with security alerts "High or higher" and alerts
+     "Errors". CodeQL runs in its own workflow, so CI passed doesn't include it.
+   - Leave *Require code quality results* off: it waits for GitHub Code Quality, which isn't set
+     up, so every pull request would get stuck.
+
+   Then Settings → General → Pull Requests: turn on *Always suggest updating pull request
+   branches* and *Automatically delete head branches*.
+
+   Nobody, the owner included, can then push to `main` directly or merge a pull request that is
+   red, out of date, or adds a serious CodeQL alert. People without write access can open pull
+   requests but never merge them; GitHub asks before running CI for a first-time contributor.
+   On a Dependabot pull request that is behind `main`, comment `@dependabot rebase` instead of
+   using *Update branch*: once someone else adds a commit, Dependabot stops updating it.
 2. **Secret scanning.** Settings → Code security: turn on *Secret scanning* and *Push protection*
    (free for public repositories). GitHub then blocks a push that contains a known kind of key.
 3. **Dependency graph and Dependabot alerts.** Same page: turn on *Dependency graph*, then

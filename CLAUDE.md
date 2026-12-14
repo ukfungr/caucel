@@ -14,7 +14,7 @@ A Python library that is an **ORM for vector databases**. Developers describe th
 
 ## Status
 
-- **Design: done** (both docs). **Phases 0 and 1: done**, tested on in-process Qdrant and on a real Qdrant server (v1.20.3, locally) with Python 3.14.
+- **Design: done** (both docs). **Phases 0 and 1: done**, tested on in-process Qdrant and on a real Qdrant server (v1.20.3), and in CI on GitHub with Python 3.10–3.14. `main` is protected by a ruleset: every change goes through a pull request with CI passed ✅ (see `.github/CONTRIBUTING.md`).
 - **Next: Phase 2.** See "What to do next" below.
 
 ## Key decisions (and why)
@@ -122,5 +122,4 @@ The full API, with signatures and examples, is in `docs/api-reference.md`. Treat
 
 ## What to do next
 
-1. **First CI run.** Nothing has run on GitHub yet, so Python 3.10–3.13 are untested. Then do the one-time GitHub settings in `.github/CONTRIBUTING.md`.
-2. **Phase 2:** `Embedded()`, embedding providers and model-mismatch detection. Then switch `caucel_bench.run` to it and compare with the baseline.
+1. **Phase 2:** `Embedded()`, embedding providers and model-mismatch detection. Then switch `caucel_bench.run` to it and compare with the baseline.

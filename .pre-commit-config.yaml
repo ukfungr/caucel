@@ -1,0 +1,14 @@
+# Git hooks, run on your computer before a commit is created.
+# Install once per clone:  pre-commit install --hook-type commit-msg
+#
+# The hook is pinned to an exact commit (the long hash); the comment says which version it is.
+repos:
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8 # frozen: v4.5.0
+    hooks:
+      # Rejects a commit message that doesn't follow Conventional Commits
+      # (https://www.conventionalcommits.org), e.g. "fix(qdrant): reject unknown options".
+      # Same types as the pull request title check in .github/workflows/pr-title.yml.
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test]

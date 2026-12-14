@@ -27,6 +27,7 @@ Runnable entry points: [`scripts/phase0_explore.py`](scripts/phase0_explore.py) 
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev,embed]"
+pre-commit install --hook-type commit-msg   # checks commit messages (Conventional Commits)
 pytest                             # runs the tests, no database needed
 python scripts/phase0_explore.py   # see why the library exists, on real data
 python -m caucel_bench.run         # measure search quality on real data

@@ -58,7 +58,10 @@ optional footer, e.g. BREAKING CHANGE: connect() no longer accepts a dict
 ## Before opening a pull request
 
 1. **Branch from `main`** and open the pull request against `main`. `main` is the source of
-   truth: nothing is pushed to it directly.
+   truth: nothing is pushed to it directly. The description starts from
+   [`pull_request_template.md`](pull_request_template.md) (why, what changed, how it was tested,
+   and a checklist). Pull requests are squash-merged with their title and description, so the
+   description becomes the body of the commit on `main`: write it for someone reading the history.
 2. **Update the tests and the documentation in the same change.** New or changed behaviour needs
    tests, including the error cases, listed in [`tests/README.md`](../tests/README.md). Any
    document that describes what you changed gets updated, and a new document is linked from the

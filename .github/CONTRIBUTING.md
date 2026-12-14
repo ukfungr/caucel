@@ -142,7 +142,9 @@ These are repository settings, not files, so they're done by hand:
    directly or merge a red pull request.
 2. **Secret scanning.** Settings → Code security: turn on *Secret scanning* and *Push protection*
    (free for public repositories). GitHub then blocks a push that contains a known kind of key.
-3. **Dependabot alerts.** Same page: turn on *Dependabot alerts* and *Dependabot security updates*.
+3. **Dependency graph and Dependabot alerts.** Same page: turn on *Dependency graph*, then
+   *Dependabot alerts* and *Dependabot security updates*. Without the dependency graph, the
+   "New dependencies in this pull request" check fails with `Forbidden`.
 4. **Private vulnerability reporting.** Same page: turn on *Private vulnerability reporting*.
    This adds the **Report a vulnerability** button that [`SECURITY.md`](SECURITY.md) asks people
    to use.

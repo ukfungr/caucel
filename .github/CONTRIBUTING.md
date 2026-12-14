@@ -1,0 +1,154 @@
+# Contributing
+
+Thanks for helping. This page explains how to set up the project, what to check before opening a
+pull request, and what CI checks on every pull request. The project itself is described in the
+[main README](../README.md); every test is listed in [`tests/README.md`](../tests/README.md).
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+```
+
+## Before opening a pull request
+
+1. **Branch from `main`** and open the pull request against `main`. `main` is the source of
+   truth: nothing is pushed to it directly.
+2. **Update the tests and the documentation in the same change.** New or changed behaviour needs
+   tests, including the error cases, listed in [`tests/README.md`](../tests/README.md). Any
+   document that describes what you changed gets updated, and a new document is linked from the
+   main README. Tests check both lists.
+   **Fixing a bug? Add a test with the exact input that caused it**, so it can't come back
+   unnoticed. If a fuzz test found it, pin that input with `@example(...)` on the fuzz test
+   (random inputs change every run, so CI might never try it again).
+3. **Run the same checks CI runs:**
+
+   ```bash
+   ruff check . && ruff format --check .
+   mypy src tests
+   npx pyright --pythonpath "$(which python)" src tests
+   pytest --cov                                          # in-process Qdrant
+   docker compose up -d qdrant                           # optional: a real Qdrant server
+   CAUCEL_TEST_URL=http://localhost:6333 pytest
+   ```
+
+4. **Never commit secrets.** Read API keys from environment variables. CI scans the whole history
+   for them.
+
+Found a security problem? Don't open a public issue or pull request: see
+[`SECURITY.md`](SECURITY.md).
+
+## CI pipeline
+
+Defined in [`workflows/ci.yml`](workflows/ci.yml) and [`workflows/codeql.yml`](workflows/codeql.yml). It runs on every pull request to `main`,
+and on `main` after each merge. `main` is the source of truth: merge only when **CI passed** is
+green.
+
+| Job | Tool | What it catches |
+|---|---|---|
+| Lint and format | [ruff](https://docs.astral.sh/ruff/) | Style problems, likely bugs, and security issues (ruff's `S` rules are the same as [Bandit](https://bandit.readthedocs.io/)) |
+| Type checking | mypy and [pyright](https://github.com/microsoft/pyright) | Type errors, in the library and in tests. pyright is what VS Code uses, so this is what users see |
+| Tests | pytest, on Python 3.10 to 3.14 | Broken behavior on any supported Python version. **Fails if coverage drops below 90%** |
+| Tests on a real Qdrant server | pytest + Qdrant in Docker | Things in-process Qdrant skips (indexes, sorting rules) |
+| Known vulnerabilities in dependencies | [pip-audit](https://github.com/pypa/pip-audit), against [OSV](https://osv.dev) | Any package with a published vulnerability, of any severity. Also audits the `embed` extra (PyTorch...) without installing it. The report shows each CVE number |
+| New dependencies in this pull request | [dependency-review](https://github.com/actions/dependency-review-action) | A pull request adding a vulnerable package (pull requests only) |
+| Leaked secrets | [gitleaks](https://github.com/gitleaks/gitleaks) | API keys, tokens and passwords anywhere in the git history |
+| Code quality | [SonarQube Cloud](https://sonarcloud.io) | Code smells, duplication, security hotspots, coverage of new code. **Off until set up** (below) |
+| Security scan | [CodeQL](https://codeql.github.com/) (separate workflow) | Code patterns that lead to vulnerabilities. Also runs every Monday |
+| Search quality | [`caucel_bench`](../src/caucel_bench/README.md) on LongMemEval ([`workflows/bench.yml`](workflows/bench.yml), separate) | Search results getting worse (Recall@10 or nDCG@10 below the baseline) or a result from another user. **Not on pull requests** (too heavy): every Monday, and with the "Run workflow" button |
+
+[Dependabot](dependabot.yml) opens a pull request each week when a dependency or a
+GitHub Action has a new version, and CI checks it like any other change.
+
+### When CI runs
+
+```
+ 1. A PULL REQUEST INTO main IS OPENED OR UPDATED
+    (every new push to the pull request starts a fresh run)
+                         │
+        ┌────────────────┴─────────────────┐
+        ▼                                  ▼
+  CI (ci.yml), jobs in parallel:     CodeQL (codeql.yml)
+   • lint, types
+   • tests (Python 3.10–3.14, coverage ≥ 90%)
+   • tests on a real Qdrant server
+   • dependencies, secrets
+   • dependency-review   ◄── pull requests only
+                         │
+                         ▼  after both test jobs
+   • SonarQube (skipped until SONAR_TOKEN is set)
+                         │
+                         ▼  after all of the above
+   • CI passed   ✅ or ❌
+                         │
+                         ▼
+   Merge is blocked until CI passed is ✅
+   (once main is protected, see below)
+                         │
+                       Merge
+                         │
+ 2. THE MERGE LANDS ON main
+        ┌────────────────┴─────────────────┐
+        ▼                                  ▼
+  CI runs again on main              CodeQL runs again
+  (all jobs except dependency-review)
+                         │
+                         ▼
+   Confirms main still works with all merged changes together.
+   If it fails, fix it with a new pull request.
+   CI only checks: nothing is published or deployed.
+
+ 3. RUNS WITHOUT A PULL REQUEST
+   • Every Monday: CodeQL scans main again (its rules get updated)
+   • Every Monday: the search quality benchmark (bench.yml)
+   • Every week: Dependabot opens pull requests for new versions ──► step 1
+   • Any time: the "Run workflow" button in the Actions tab (CI or the benchmark)
+```
+
+Why run again after the merge? Two pull requests can each pass on their own and still break
+`main` when combined.
+
+### Which vulnerability databases are used
+
+All of these are **passive**: they compare what we use against lists of known problems, or read our code. None of them attacks running software (that's DAST, which needs a web app; caucel is a library, so the fuzz tests play that role).
+
+| Tool | Checks against | Severity | Fails CI on |
+|---|---|---|---|
+| pip-audit | **OSV**, which collects GitHub's advisories, the PyPA advisory database and **CVEs** | Shows CVE numbers, not severity | Any known vulnerability |
+| dependency-review | **GitHub Advisory Database** | Critical / high / moderate / low | Moderate or worse, added by the pull request |
+| Dependabot alerts | GitHub Advisory Database | Critical / high / moderate / low | Nothing: opens alerts and fix pull requests (once turned on) |
+| CodeQL | Code patterns, classified with **CWE** (MITRE's list of weakness types) | Its own security severity | Shown in the Security tab |
+| gitleaks | Patterns of keys and tokens | — | Any secret found |
+
+**CVE** is the worldwide numbering of vulnerabilities (run by MITRE, sponsored by the US agency CISA). The **NVD** (US National Vulnerability Database, run by NIST) scores each CVE from 0 to 10 with **CVSS**: 9–10 critical, 7–8.9 high, 4–6.9 medium (GitHub calls it moderate), below 4 low. The GitHub Advisory Database and OSV import those CVEs with their scores, and add Python-specific advisories that sometimes appear before NVD has scored them.
+
+### Coverage
+
+The minimum is set in [`pyproject.toml`](../pyproject.toml) (`fail_under = 90`). Today: **93%** (in-process). Lines that
+only run against a server are covered by the real-server job. See which lines aren't covered:
+
+```bash
+pytest --cov --cov-report=html    # then open htmlcov/index.html
+```
+
+## One-time setup on GitHub
+
+These are repository settings, not files, so they're done by hand:
+
+1. **Protect `main`.** Settings → Branches → Add rule for `main`: require a pull request, and
+   require the status check **CI passed**. Nobody (including you) can then push to `main`
+   directly or merge a red pull request.
+2. **Secret scanning.** Settings → Code security: turn on *Secret scanning* and *Push protection*
+   (free for public repositories). GitHub then blocks a push that contains a known kind of key.
+3. **Dependabot alerts.** Same page: turn on *Dependabot alerts* and *Dependabot security updates*.
+4. **Private vulnerability reporting.** Same page: turn on *Private vulnerability reporting*.
+   This adds the **Report a vulnerability** button that [`SECURITY.md`](SECURITY.md) asks people
+   to use.
+5. **SonarQube Cloud** (optional):
+   1. Sign in at [sonarcloud.io](https://sonarcloud.io) with GitHub and import `caucel`.
+   2. In the project: Administration → Analysis Method → turn **off** *Automatic Analysis* (CI does it).
+   3. Check that the organization and project keys match `sonar-project.properties`.
+   4. Create a token (My Account → Security) and add it to GitHub: Settings → Secrets and
+      variables → Actions → New secret, named `SONAR_TOKEN`.

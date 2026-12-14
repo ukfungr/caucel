@@ -1,0 +1,19 @@
+# Dependabot opens pull requests when a dependency or a GitHub Action has a new version.
+# Each one runs through CI like any other pull request before it can be merged.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools: # one pull request for all the tools, instead of one each
+        patterns: ["pytest*", "hypothesis", "ruff", "mypy", "pip-audit"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

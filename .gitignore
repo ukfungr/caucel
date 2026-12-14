@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# Fuzz-test memory (Hypothesis): each computer keeps its own
+.hypothesis/
+
+# Local data: Qdrant storage, downloaded datasets, cached vectors
+data/
+
+# Test coverage reports
+.coverage
+.coverage.*
+coverage*.xml
+htmlcov/

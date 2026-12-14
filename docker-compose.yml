@@ -1,0 +1,15 @@
+# Local Qdrant for development. Start with: docker compose up -d
+# Most tests don't need this: they use Qdrant's in-process ":memory:" mode.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3  # same version as CI (.github/workflows/ci.yml)
+    ports: ["6333:6333", "6334:6334"]
+    volumes: ["./data/qdrant:/qdrant/storage"]
+    mem_limit: 1g
+    cpus: 1.0
+
+  # Optional: a small local LLM, only for the chat demo (docker compose --profile chat up -d)
+  ollama:
+    image: ollama/ollama:latest
+    mem_limit: 3g
+    profiles: ["chat"]

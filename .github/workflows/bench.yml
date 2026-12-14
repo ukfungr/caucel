@@ -1,0 +1,44 @@
+# Search quality benchmark: real searches on real chat histories (LongMemEval, 50 users).
+# Fails if any result comes from another user, or if Recall@10 or nDCG@10 drops below the
+# baseline in src/caucel_bench/run.py.
+#
+# Too heavy for every pull request (dataset, embedding model), so it runs every Monday on main,
+# and on demand with the "Run workflow" button in the Actions tab (on any branch).
+
+name: Benchmark
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # every Monday, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  longmemeval:
+    name: LongMemEval search quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # The CPU-only build of PyTorch: the default one adds GPU libraries (several GB) we don't use.
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[qdrant,embed]"
+      # The dataset (280 MB), the vectors computed from it, and the embedding model are kept
+      # between runs. Change the key to start fresh (for example after changing MODEL).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            data/longmemeval
+            ~/.cache/huggingface
+          key: longmemeval-all-MiniLM-L6-v2-v1
+      - run: python -m caucel_bench.run

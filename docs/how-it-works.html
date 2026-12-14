@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How caucel works</title>
+<meta name="claude:search" content="An illustrated explainer of how a small Python ORM for vector databases works inside. A large swimlane diagram follows one search call from the user's code through the library's files to the database and back. Further diagrams cover installing and importing, the layers of the library, long-lived named connections with a pool, and how the connect function picks a database adapter. Reads like an architecture walkthrough or a code tour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical diagram for someone learning the code, calm and exact
+   IDEA a medicine-box label: the page is cut into flat coloured blocks, one per zone (your code, caucel, the database)
+   PICTURE a three-lane swimlane following one search call from Maya's code into caucel's files, to Qdrant and back, a dot travelling the route
+   COLOUR white, pale pink for your code, emerald for the database, black ink; night #04140d
+   TYPE Schibsted Grotesk 800 + Schibsted Grotesk, JetBrains Mono for code
+   LAYOUT title across the top, swimlane left with the traced code beside it; on a phone title, swimlane, then notes */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0d0f0e,#e9f3ee);--soft:light-dark(#4a524e,#a9bdb3);
+--app:light-dark(#ffd6e0,#3b1d27);--caucel:light-dark(#f4f6f5,#0b2219);--db:light-dark(#00a86b,#0d5a3c);
+--card:light-dark(#ffffff,#0f2a20);--line:light-dark(#c9d1cd,#2f4a3f);--accent:light-dark(#00a86b,#3fd39b);--code:light-dark(#f4f6f5,#0b2219)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:800;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0 0 12px}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(24px,3vw,32px)}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:18px;color:var(--soft)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+code{overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0 0 14px;overflow-x:auto;line-height:1.5}
+.hero{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:22px}
+.fig{margin:0}
+.fig svg{display:block;width:100%;color:var(--ink)}
+.fig figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+svg text{paint-order:stroke;stroke:var(--card);stroke-width:3px}
+.notes{position:sticky;top:18px}
+.key{display:grid;gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.key li{display:flex;gap:10px;align-items:flex-start}
+.sw{flex:none;width:18px;height:18px;border-radius:4px;border:1px solid var(--line);margin-top:3px}
+.callout{border-left:4px solid var(--accent);padding:4px 0 4px 14px;margin:0}
+.alt{background:var(--caucel)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+td.db{white-space:nowrap}
+.yes{color:var(--accent);font-weight:600}
+.stackrow{display:grid;gap:0;max-width:760px}
+.layer{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:16px;padding:14px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+.layer b{display:block}
+.layer.app{background:var(--app);border-color:transparent}
+.layer.db{background:var(--db);border-color:transparent;color:#fff}
+.hop{padding:6px 0 6px 24px;font-size:14px;color:var(--soft);border-left:2px solid var(--line);margin-left:28px}
+.fork{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.later{border-style:dashed;background:transparent}
+.slots{display:grid;gap:12px}
+.slot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.1fr) auto minmax(0,1.6fr);gap:10px;align-items:center}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--card)}
+.box.app{background:var(--app);border-color:transparent}
+.arrow{font-size:13px;color:var(--soft);text-align:center;white-space:nowrap}
+.pool{display:inline-flex;gap:5px;vertical-align:middle;margin-left:6px}
+.pool i{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.life{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.life .box{flex:1 1 150px}
+.life .arrow{flex:none}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.notes{position:static}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+.layer{grid-template-columns:minmax(0,1fr);gap:4px}
+.fork{grid-template-columns:minmax(0,1fr)}
+.slot{grid-template-columns:minmax(0,1fr)}.slot .arrow{text-align:left}
+table{font-size:13px}th,td{padding:6px 4px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+.stack td{display:flex;justify-content:space-between;gap:12px;border:0}.stack td::before{content:attr(data-l);font-weight:600;flex:none}
+.stack td.db{white-space:normal}}
+@media(prefers-reduced-motion:reduce){.dot{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+<div class="wrap">
+<h1>How caucel works</h1>
+<p class="lead">Follow one search from your code, through caucel's files, to the database and back. Only one step talks to the database: the rest just writes down what you want.</p>
+
+<div class="hero">
+<figure class="fig">
+<svg id="lane" role="img" aria-label="Swimlane diagram: a search call moves between your code, caucel's files and Qdrant. Only the .all() step sends anything to Qdrant."></svg>
+<figcaption>Read top to bottom. Each box is one thing that happens, in the order Python runs it.</figcaption>
+</figure>
+
+<aside class="notes">
+<p><b>The line being traced</b></p>
+<pre>results = (Memory.search(vector=q)
+           .where(Memory.user_id == "user-42")
+           .limit(5)
+           .all())</pre>
+<ul class="key">
+<li><span class="sw" style="background:var(--app)"></span><span><b>Your code</b>, like a customer ordering in a restaurant.</span></li>
+<li><span class="sw" style="background:var(--caucel)"></span><span><b>caucel</b>, the waiter. It writes your order down as notes (<code>FieldRef</code>, <code>Eq</code>) on an order form (<code>SearchQuery</code>).</span></li>
+<li><span class="sw" style="background:var(--db)"></span><span><b>Qdrant</b>, the kitchen. It only understands its own language, so the adapter translates the notes.</span></li>
+</ul>
+<p class="callout">Nothing reaches the database until <code>.all()</code>. Before that, caucel only builds a description of the search.</p>
+</aside>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>From pip install to your first search, nothing touches the database until you ask</h2>
+<p>Each line Maya writes in <code>my_assistant.py</code>, and which part of caucel answers it.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Maya writes</th><th>What caucel does</th><th>File</th><th>Talks to the database?</th></tr></thead>
+<tbody>
+<tr><td><code>pip install "caucel[qdrant]"</code></td><td>Copies the caucel folder, Pydantic and Qdrant's client library onto the computer. No caucel code runs.</td><td>—</td><td class="db">No</td></tr>
+<tr><td><code>import caucel</code></td><td>Loads the tools: the class, fields, filters, errors, <code>connect()</code>. Qdrant's library is not loaded yet.</td><td><code>__init__.py</code></td><td class="db">No</td></tr>
+<tr><td><code>class Memory(VectorModel)</code></td><td>Checks there's exactly one vector field and writes the class's card: collection name, vector size, indexes.</td><td><code>model.py</code></td><td class="db">No</td></tr>
+<tr><td><code>caucel.connect(url)</code></td><td>Picks the adapter from the URL, opens the database client and stores it under the name <code>"default"</code>.</td><td><code>engine.py</code></td><td class="db">Only to check a server is reachable</td></tr>
+<tr><td><code>Memory.create_collection()</code></td><td>Hands the card to the adapter, which asks Qdrant to build the collection. Usually done once, at setup.</td><td><code>model.py</code> → <code>qdrant.py</code></td><td class="db yes">Yes, once</td></tr>
+<tr><td><code>Memory(...).save()</code></td><td>Pydantic checks the values; caucel splits the object into id, vector and payload; the adapter stores it.</td><td><code>model.py</code> → <code>qdrant.py</code></td><td class="db yes">Yes</td></tr>
+<tr><td><code>Memory.search(...)...all()</code></td><td>The trip in the diagram above.</td><td><code>query.py</code> → <code>qdrant.py</code></td><td class="db yes">Yes, in <code>.all()</code></td></tr>
+<tr><td><code>engine.close()</code></td><td>Closes the client and forgets the name. Done once, when the app shuts down.</td><td><code>engine.py</code></td><td class="db">No</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap two">
+<div>
+<h2>Only the bottom layer knows which database you use</h2>
+<p>Each layer talks only to the one below it. The text between the boxes is what gets passed down.</p>
+<p>That's why adding pgvector in phase 5 means writing one new adapter file. <code>model.py</code>, <code>query.py</code> and your code stay the same.</p>
+<p>Suggested reading order: <code>expressions.py</code>, <code>query.py</code>, <code>adapters/base.py</code>, <code>adapters/qdrant.py</code>, <code>engine.py</code>, then <code>model.py</code>.</p>
+</div>
+<div class="stackrow">
+<div class="layer app"><b>Your code</b><span><code>Memory.search(vector=q).where(...)</code></span></div>
+<div class="hop">field names, values, vectors</div>
+<div class="layer"><b><code>model.py</code>, <code>fields.py</code></b><span>The class: what a Memory is, and its fields as filter cards.</span></div>
+<div class="hop">notes like <code>Eq("user_id", "user-42")</code></div>
+<div class="layer"><b><code>query.py</code>, <code>expressions.py</code></b><span>The order form and its notes. Knows no database.</span></div>
+<div class="hop">a plain <code>Search(...)</code> operation</div>
+<div class="layer"><b><code>adapters/base.py</code></b><span>The rules every adapter must follow (<code>Adapter</code>).</span></div>
+<div class="hop">picked by <code>engine.py</code> from the URL</div>
+<div class="fork">
+<div class="layer"><b><code>adapters/qdrant.py</code></b><span>Translates to Qdrant's format.</span></div>
+<div class="layer later"><b><code>adapters/pgvector.py</code></b><span>Phase 5: translates to SQL.</span></div>
+</div>
+<div class="hop">the database's own request, e.g. <code>query_points(...)</code></div>
+<div class="layer db"><b>Qdrant (or Postgres)</b><span>Stores the vectors and finds the closest ones.</span></div>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Connect once at startup; each request borrows a connection and gives it back</h2>
+<p><code>caucel.connect()</code> doesn't open one connection for one request. It creates the database's own long-lived client, which keeps a pool of network connections, and stores it under a name. Classes look up their name every time they use the database.</p>
+
+<div class="slots">
+<div class="slot">
+<div class="box app"><code>class Memory(VectorModel)</code></div>
+<div class="arrow">looks up →</div>
+<div class="box"><code>"default"</code></div>
+<div class="arrow">holds →</div>
+<div class="box">Engine → QdrantAdapter → client <span class="pool" aria-label="pool of connections"><i></i><i></i><i></i></span><br><small>from <code>caucel.connect("http://us-server:6333")</code></small></div>
+</div>
+<div class="slot">
+<div class="box app"><code>class Note(VectorModel, engine="eu")</code></div>
+<div class="arrow">looks up →</div>
+<div class="box"><code>"eu"</code></div>
+<div class="arrow">holds →</div>
+<div class="box">Engine → QdrantAdapter → client <span class="pool" aria-label="pool of connections"><i></i><i></i><i></i></span><br><small>from <code>caucel.connect("http://eu-server:6333", name="eu")</code></small></div>
+</div>
+</div>
+
+<div class="life" aria-label="Life of an app">
+<div class="box"><b>App starts</b><br><code>caucel.connect(url)</code></div>
+<div class="arrow">→</div>
+<div class="box"><b>Request 1</b><br><code>.all()</code> borrows a connection, returns it</div>
+<div class="arrow">→</div>
+<div class="box"><b>Request 2</b><br>same client, another borrowed connection</div>
+<div class="arrow">→</div>
+<div class="box"><b>App stops</b><br><code>engine.close()</code></div>
+</div>
+<p style="margin-top:14px">Calling <code>connect()</code> and <code>close()</code> around every request would build a new client each time, and could close a connection another request is still using.</p>
+<table class="stack" style="margin-top:22px">
+<thead><tr><th>Setting</th><th>Lives in</th><th>Set it with</th></tr></thead>
+<tbody>
+<tr><td data-l="Setting">How many connections <b>your app</b> opens, how long it waits</td><td data-l="Lives in">The database's client, inside your program</td><td data-l="Set it with"><code>caucel.connect(url, pool_size=20, timeout=30)</code>, passed on unchanged</td></tr>
+<tr><td data-l="Setting">How many connections <b>the server</b> accepts from everyone</td><td data-l="Lives in">The database server</td><td data-l="Set it with">The database's own configuration, not Python</td></tr>
+</tbody>
+</table>
+<p style="margin-top:10px">In-process Qdrant (<code>":memory:"</code> or a folder) has no network, so no pool: the same options are accepted and ignored. A misspelled option, like <code>pool_sise</code>, is an error everywhere.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap two">
+<div>
+<h2>connect() reads the URL, then picks an adapter by name</h2>
+<p><code>engine.py</code> never imports a database directly. It looks the name up in a list, and imports that adapter's file only at that moment. So <code>import caucel</code> stays light, and each database's library is only needed if you use it.</p>
+<pre>_adapters = {
+    "qdrant": "caucel.adapters.qdrant:QdrantAdapter",
+    # phase 5: "pgvector": "caucel.adapters.pgvector:PgvectorAdapter",
+}</pre>
+<p>Other packages can add their own with <code>caucel.register_adapter()</code>, or by declaring one in their <code>pyproject.toml</code>.</p>
+</div>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>URL given</th><th>Backend guessed</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>":memory:"</code></td><td><code>qdrant</code></td><td>QdrantAdapter, in-process</td></tr>
+<tr><td><code>"./data"</code></td><td><code>qdrant</code></td><td>QdrantAdapter, saved to a folder</td></tr>
+<tr><td><code>"http://localhost:6333"</code></td><td><code>qdrant</code></td><td>QdrantAdapter, server</td></tr>
+<tr><td><code>"postgresql://…"</code></td><td><code>pgvector</code></td><td>Error for now: no adapter until phase 5</td></tr>
+<tr><td>anything, with <code>backend="mydb"</code></td><td><code>mydb</code></td><td>An adapter someone registered</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<script>
+{
+const steps = [
+  [0, "Memory.search(vector=q)", "search()", "start a search", "start"],
+  [1, "SearchQuery", "SearchQuery", "query.py · blank order form", "query.py"],
+  [0, "Memory.user_id", "user_id", "names a field", "a field"],
+  [1, "FieldRef(\"user_id\")", "FieldRef", "model.py · __getattr__", "model.py"],
+  [0, "== \"user-42\"", "== value", "compares it", "compares"],
+  [1, "Eq(\"user_id\", \"user-42\")", "Eq note", "expressions.py · a note", "expressions"],
+  [0, ".where(…).limit(5)", ".limit(5)", "adds to the order", "adds"],
+  [1, "new SearchQuery", "SearchQuery", "query.py · still not sent", "query.py"],
+  [0, ".all()", ".all()", "now run it", "run"],
+  [1, "compile_filter()", "translate", "adapters/qdrant.py", "qdrant.py"],
+  [2, "5 closest points", "closest 5", "user-42's only", "user-42"],
+  [1, "Record → Memory", "→ Memory", "model.py · _from_record", "model.py"],
+  [0, "list of 5 Memory", "5 Memory", "connection given back", "done"]
+];
+const heads = [["Your code", "Your code"], ["caucel", "caucel"], ["Qdrant, the database", "Qdrant"]];
+const fills = ["var(--app)", "var(--caucel)", "var(--db)"];
+const s = document.getElementById("lane");
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const draw = () => {
+  const W = s.clientWidth;
+  if (!W) return;
+  const lw = W / 3, bw = Math.min(lw - 14, 250), bh = 46, rowH = 58, top = 58;
+  const H = top + steps.length * rowH;
+  const cx = i => lw * i + lw / 2;
+  const fit = (long, short, px) => long.length * px + 18 <= bw ? long : short;
+  let out = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>';
+  fills.forEach((f, i) => {
+    out += `<rect x="${lw * i}" y="0" width="${lw}" height="${H}" style="fill:${f}"/>`;
+    const head = fit(heads[i][0], heads[i][1], 8.6);
+    out += `<text x="${cx(i)}" y="30" text-anchor="middle" font-weight="800" font-size="15" style="fill:${i === 2 ? "#fff" : "var(--ink)"};stroke:none">${esc(head)}</text>`;
+  });
+  let route = "";
+  steps.forEach((st, i) => {
+    const x = cx(st[0]), y = top + i * rowH;
+    route += (i ? ` V${y}` : `M${x} ${y}`) + ` V${y + bh}`;
+    if (i < steps.length - 1) {
+      const nx = cx(steps[i + 1][0]), ny = top + (i + 1) * rowH, mid = y + bh + (ny - y - bh) / 2;
+      out += `<path d="M${x} ${y + bh} V${mid} H${nx} V${ny - 1}" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#ah)"/>`;
+      route += ` V${mid} H${nx}`;
+    }
+  });
+  // The dot is drawn before the boxes, so it passes behind them.
+  if (motion) {
+    out += `<path id="route" d="${route}" fill="none" stroke="none"/><circle class="dot" r="6" style="fill:var(--accent)"><animateMotion dur="${steps.length * 0.9}s" repeatCount="indefinite"><mpath href="#route"/></animateMotion></circle>`;
+  }
+  steps.forEach((st, i) => {
+    const x = cx(st[0]), y = top + i * rowH, hot = st[0] === 2;
+    out += `<rect x="${x - bw / 2}" y="${y}" width="${bw}" height="${bh}" rx="8" style="fill:var(--card);stroke:${hot ? "var(--accent)" : "var(--line)"}" stroke-width="${hot ? 2.5 : 1}"/>`;
+    out += `<text x="${x}" y="${y + 19}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" style="fill:var(--ink)">${esc(fit(st[1], st[2], 7.9))}</text>`;
+    out += `<text x="${x}" y="${y + 37}" text-anchor="middle" font-size="13" style="fill:var(--soft)">${esc(fit(st[3], st[4], 6.9))}</text>`;
+  });
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  s.setAttribute("height", H);
+  s.innerHTML = out;
+};
+const ro = new ResizeObserver(draw);
+ro.observe(s);
+draw();
+}
+</script>
+</body>
+</html>

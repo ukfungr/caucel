@@ -10,7 +10,50 @@ pull request, and what CI checks on every pull request. The project itself is de
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
+pre-commit install --hook-type commit-msg   # checks your commit messages (see below)
 ```
+
+## Commit messages
+
+Commit messages and pull request titles follow
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```
+type(optional scope): description
+
+optional body
+
+optional footer, e.g. BREAKING CHANGE: connect() no longer accepts a dict
+```
+
+| Type | For | Example |
+|---|---|---|
+| `feat` | A new feature for users | `feat: add Embedded() auto-embedding` |
+| `fix` | A bug fix | `fix(qdrant): reject unknown connect options` |
+| `docs` | Documentation only | `docs: explain how scores are calculated` |
+| `test` | Tests only | `test: pin the 2**63 regression input` |
+| `refactor` | Code change that neither fixes a bug nor adds a feature | `refactor: split the Qdrant compiler` |
+| `perf` | Faster or lighter, same behaviour | `perf: batch saves in save_many()` |
+| `build` | Packaging and dependencies | `build: limit the source package to src/caucel` |
+| `ci` | CI workflows | `ci: run the benchmark every Monday` |
+| `chore` | Anything else (Dependabot uses `chore(deps)` and `ci(deps)`) | `chore: ignore .hypothesis/` |
+| `style` | Formatting only | `style: apply ruff format` |
+| `revert` | Undo an earlier commit | `revert: feat: add Embedded()` |
+
+- The type is lowercase and followed by `: ` and a description. A scope in parentheses is
+  optional: `fix(qdrant): ...`.
+- A breaking change gets a `!` before the colon (`feat(api)!: rename connect()`) or a
+  `BREAKING CHANGE:` footer.
+
+**How it's enforced:**
+
+- **On your computer**, the `pre-commit` hook (`.pre-commit-config.yaml`) rejects a commit whose
+  message doesn't follow the format. It can be skipped with `git commit --no-verify`, so it's a
+  helper, not the guarantee.
+- **On GitHub**, pull requests are **squash-merged only**: each one becomes a single commit on
+  `main`, whose message is the **pull request title**. The **Conventional pull request title**
+  check ([`workflows/pr-title.yml`](workflows/pr-title.yml)) fails until the title follows the
+  format, and `main` requires it. Editing the title re-runs only that check.
 
 ## Before opening a pull request
 
@@ -57,6 +100,7 @@ green.
 | Leaked secrets | [gitleaks](https://github.com/gitleaks/gitleaks) | API keys, tokens and passwords anywhere in the git history |
 | Code quality | [SonarQube Cloud](https://sonarcloud.io) | Code smells, duplication, security hotspots, coverage of new code. **Off until set up** (below) |
 | Security scan | [CodeQL](https://codeql.github.com/) (separate workflow) | Code patterns that lead to vulnerabilities. Also runs every Monday |
+| Pull request title | [`workflows/pr-title.yml`](workflows/pr-title.yml) (separate) | A title that doesn't follow Conventional Commits. It becomes the commit message on `main` (see [Commit messages](#commit-messages)) |
 | Search quality | [`caucel_bench`](../src/caucel_bench/README.md) on LongMemEval ([`workflows/bench.yml`](workflows/bench.yml), separate) | Search results getting worse (Recall@10 or nDCG@10 below the baseline) or a result from another user. **Not on pull requests** (too heavy): every Monday, and with the "Run workflow" button |
 
 [Dependabot](dependabot.yml) opens a pull request each week when a dependency or a
@@ -71,6 +115,7 @@ GitHub Action has a new version, and CI checks it like any other change.
         ┌────────────────┴─────────────────┐
         ▼                                  ▼
   CI (ci.yml), jobs in parallel:     CodeQL (codeql.yml)
+                                     Pull request title (pr-title.yml)
    • lint, types
    • tests (Python 3.10–3.14, coverage ≥ 90%)
    • tests on a real Qdrant server
@@ -144,18 +189,20 @@ These are repository settings, not files, so they're done by hand:
    - **Restrict deletions** and **Block force pushes**.
    - **Require a pull request before merging**, with **0 required approvals**: GitHub doesn't let
      you approve your own pull request, so a single maintainer could never merge otherwise.
-   - **Require status checks to pass**: the check **CI passed** (it covers every CI job), and
-     **Require branches to be up to date before merging**.
+   - **Require status checks to pass**: the checks **CI passed** (it covers every CI job) and
+     **Conventional pull request title**, and **Require branches to be up to date before merging**.
+   - Allowed merge methods (under *Require a pull request*): **Squash** only.
    - **Require code scanning results**: CodeQL, with security alerts "High or higher" and alerts
      "Errors". CodeQL runs in its own workflow, so CI passed doesn't include it.
    - Leave *Require code quality results* off: it waits for GitHub Code Quality, which isn't set
      up, so every pull request would get stuck.
 
-   Then Settings → General → Pull Requests: turn on *Always suggest updating pull request
-   branches* and *Automatically delete head branches*.
+   Then Settings → General → Pull Requests: allow **only squash merging**, with the default
+   commit message **Pull request title and description**; turn on *Always suggest updating pull
+   request branches* and *Automatically delete head branches*.
 
    Nobody, the owner included, can then push to `main` directly or merge a pull request that is
-   red, out of date, or adds a serious CodeQL alert. People without write access can open pull
+   red, out of date, badly titled, or adds a serious CodeQL alert. People without write access can open pull
    requests but never merge them; GitHub asks before running CI for a first-time contributor.
    On a Dependabot pull request that is behind `main`, comment `@dependabot rebase` instead of
    using *Update branch*: once someone else adds a commit, Dependabot stops updating it.

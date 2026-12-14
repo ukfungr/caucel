@@ -1,0 +1,39 @@
+# Checks that the pull request title follows Conventional Commits (https://www.conventionalcommits.org).
+# Pull requests are squash-merged, and the title becomes the commit message on main, so this keeps
+# main's history conventional even if a commit on the branch isn't.
+#
+# Its own workflow, so editing the title re-runs only this check, not all of CI.
+
+name: Pull request title
+
+on:
+  pull_request:
+    branches: [main]
+    # "edited" re-runs the check when the title changes; the others keep it on the latest commit.
+    types: [opened, edited, synchronize, reopened]
+
+# The check only reads the title from the event: it needs no access to the repository.
+permissions: {}
+
+jobs:
+  title:
+    name: Conventional pull request title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title
+        env:
+          # Passed as a variable, never pasted into the script, so a title can't inject commands.
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # type, optional (scope), optional ! for a breaking change, then ": " and a description.
+          # Same types as the commit-msg hook in .pre-commit-config.yaml.
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "OK: $TITLE"
+          else
+            echo "::error::The title must follow Conventional Commits, e.g. \"fix(qdrant): reject unknown options\"."
+            echo "Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test."
+            echo "Got: $TITLE"
+            echo "Edit the title and this check runs again. See .github/CONTRIBUTING.md, \"Commit messages\"."
+            exit 1
+          fi

@@ -86,7 +86,7 @@ The full API, with signatures and examples, is in `docs/api-reference.md`. Treat
 - **Fuzz** (`tests/test_fuzz.py`, Hypothesis): hostile and random inputs against the public API; every adapter must pass them (for pgvector: SQL injection). When a fuzz test finds a database quirk, fix it in caucel if possible, otherwise document it.
 - **Regression tests: every fixed bug gets a test with its exact input**, so it can't come back unnoticed. For a bug found by fuzzing, pin the input with `@example(...)` on that fuzz test: the random inputs change every run, and the failures Hypothesis remembers stay in the local `.hypothesis/` folder, which CI never sees.
 - **`tests/README.md`** lists every test in plain words; `tests/test_readme.py` fails if a test is missing from it.
-- **CI** (`.github/workflows/ci.yml`, on every PR to `main`, which is the source of truth): ruff (incl. Bandit-style `S` rules), mypy + pyright, pytest on Python 3.10–3.14 with coverage ≥ 90%, tests on a real Qdrant server, pip-audit against OSV with CVE numbers (also the `embed` extra, resolved without installing), dependency review, gitleaks, SonarQube Cloud (off until `SONAR_TOKEN` is set); CodeQL in `codeql.yml`; Dependabot weekly. Actions are pinned to commit hashes. Details, vulnerability databases and the one-time GitHub settings: `.github/CONTRIBUTING.md`.
+- **CI** (`.github/workflows/ci.yml`, on every PR to `main`, which is the source of truth): ruff (incl. Bandit-style `S` rules), mypy + pyright, pytest on Python 3.10–3.14 with coverage ≥ 90%, tests on a real Qdrant server, pip-audit against OSV with CVE numbers (also the `embed` extra, resolved without installing), dependency review, gitleaks, SonarQube Cloud (off until `SONAR_TOKEN` is set); CodeQL in `codeql.yml`; the pull request title (Conventional Commits) in `pr-title.yml`; Dependabot weekly, with `chore(deps)`/`ci(deps)` titles. Actions are pinned to commit hashes. Details, vulnerability databases and the one-time GitHub settings: `.github/CONTRIBUTING.md`.
 - **Type checking**: `mypy src tests` and pyright (`npx pyright --pythonpath .venv/bin/python src tests`) must both report no errors; tests that make a mistake on purpose carry a `# type: ignore[code]  # reason`.
 - **End-to-end**: LongMemEval_S loaded through the library, one user per question. Metrics: Recall@10 and nDCG@10 against `answer_session_ids`. **Isolation check: no result may ever come from another user.** Use a ~50-question subset day to day; cache vectors on disk.
 - LongMemEval license: MIT, confirmed in its repo. Still, don't commit dataset files; `caucel_bench.longmemeval` downloads them into `data/`.
@@ -99,6 +99,7 @@ The full API, with signatures and examples, is in `docs/api-reference.md`. Treat
 - `src/` layout. Public API re-exported from `caucel/__init__.py`.
 - Every public function/class gets a docstring that matches its entry in `docs/api-reference.md`.
 - Never commit secrets; read API keys from environment variables.
+- Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`feat:`, `fix(qdrant):`, `docs:`...; types and examples in `.github/CONTRIBUTING.md`). Pull requests are squash-merged, so the title becomes the commit on `main`; `pr-title.yml` checks it, and a `pre-commit` hook checks commits locally.
 
 ## How to work on this project
 
